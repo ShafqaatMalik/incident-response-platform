@@ -1,10 +1,8 @@
 name: Nightly Evaluation
 
 on:
-  schedule:
-    - cron: "0 13 * * *"
   workflow_dispatch: {}
-
+  
 env:
   UV_VERSION: "0.5.x"
 
