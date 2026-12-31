@@ -3,28 +3,29 @@
 ## What this is
 
 A production-oriented incident response system, live on Google Cloud Run
-today. A FastAPI service runs continuously and takes real and
-deliberately-injected failures; each incident runs through four
-Claude-driven agents — Triage, Investigation, Diagnosis, Remediation — plus
-a non-AI Validator, ending at a mandatory human approval gate. Three
-automated background jobs keep the system genuinely active — one of them
-generating a real incident twice daily and running it through the full
+today. A FastAPI service takes in simulated incidents, and each one runs
+through four Claude-driven agents — Triage, Investigation, Diagnosis,
+Remediation — plus a non-AI Validator, ending at a mandatory human approval
+gate. Three automated background jobs keep the system active — one of them
+creating a simulated incident twice daily and running it through the full
 pipeline — an 18-scenario evaluation harness grades the agents against
 live models on demand, and a React dashboard, hosted on Netlify, lets a
 reviewer inspect and act on every incident in real time.
 
 ## Why this exists
 
-This project demonstrates that AI agents can be integrated into a system
-trustworthy enough for real infrastructure — not staged, not mocked, and
-not agents talking to each other for its own sake. Four things back that
-up:
+This project demonstrates how to put AI agents inside a controlled,
+auditable system, rather than letting agents talk to each other for its own
+sake. The service, database, model calls, budget limits and approval flow
+are real. The incidents and the evidence the agents investigate are
+simulated (see [What is simulated](#what-is-simulated)). Four things
+matter most:
 
 - **Safe, structured integration.** Every agent call returns a
   Pydantic-validated output, never a raw string consumed downstream. The
   incident lifecycle is a fixed state machine, not free-form agent chat —
-  no transition happens without an explicit, logged step, and nothing
-  risky ever executes without a human decision.
+  no transition happens without an explicit, logged step, and every
+  proposed action waits for a human decision.
 - **Cost-aware operation.** A budget circuit breaker halts new AI calls
   once daily spend hits $2.00. Per-incident cost is tracked to the
   fraction of a cent — $0.038 on average across the evaluation set, not
@@ -33,14 +34,30 @@ up:
   live models on demand, graded by both deterministic rule checks and an
   LLM judge, on a two-phase trust model where every judge verdict carries
   its own reasoning for review before it's trusted unattended.
-- **Real, not staged.** Failure injection creates genuine incidents
-  through the same code path as any real one. A dedicated background job
-  triggers the full pipeline automatically, twice a day, generating
-  ongoing evidence of how the system behaves.
+- **Continuously exercised.** A background job creates a simulated
+  incident twice a day and runs it through the same pipeline, model calls
+  and safety checks as any other incident, giving an ongoing record of how
+  the deployed system behaves.
 
-The point isn't a system that looks impressive in a five-minute
-walkthrough. It's a system built the way software touching real
-infrastructure has to be built.
+The focus is the control layer: the validation, cost limits, evaluation and
+human oversight that AI agents need before anyone could connect them to
+production infrastructure.
+
+## What is simulated
+
+| Part | Status |
+|---|---|
+| FastAPI service, Postgres database, scheduled jobs, dashboard | Real and deployed |
+| Claude calls, token costs, budget limits, state machine, approval flow | Real |
+| Incidents | Simulated: failure injection creates an incident record describing a failure; it does not break a running service |
+| Logs, metrics and deployment history | Simulated: chosen from a fixed set in [`app/tools/fake_data.py`](app/tools/fake_data.py) by matching keywords in the incident description |
+| Carrying out an approved fix | Not built: the workflow ends when a person approves or rejects the proposal |
+
+Real infrastructure telemetry was out of scope, so the evaluation shows how
+well the agents reason over the evidence they are given, not whether they
+can discover a hidden root cause on their own. Production use would need
+real logging, metrics and deployment integrations in place of the three
+evidence tools in `app/tools/`.
 
 ## Architecture
 
@@ -64,13 +81,13 @@ infrastructure has to be built.
   - `irp-synthetic-cleanup` — daily at 03:17 UTC, deletes synthetic
     documents older than 3 days.
   - `irp-failure-injection-trigger` — twice daily (06:43 and 18:43 UTC),
-    creates one real incident and runs it through the full pipeline
+    creates one simulated incident and runs it through the full pipeline
     automatically — the only one of the three jobs that touches the
     incident pipeline itself.
     
-- **Evaluation, run on demand against live models:** 18 real-world
-  incident scenarios, 94.4% escalation correctness, 100% on
-  valid-action-type, evidence-present, and validator-not-bypassed rates,
+- **Evaluation, run on demand against live models:** 18 realistic
+  incident scenarios with expected answers, 94.4% escalation correctness,
+  100% on valid-action-type, evidence-present, and validator-not-bypassed rates,
   about $0.038 mean cost per incident.
 - **Failure injection**, available on demand or via the automated
   trigger above: 5 categories — `dependency_timeout`,
@@ -111,8 +128,8 @@ The root cause was in the tool layer, not the agent: `get_recent_logs`,
 `get_deployment_history`, and `get_service_metrics` returned fixed,
 hardcoded content no matter what evidence the incident actually
 described. The fix replaced all three with one shared `select_scenario()`
-function, so the tools agree with each other and with the real trigger
-text by construction, instead of drifting independently.
+function, so the simulated evidence agrees across tools and with the incident's
+trigger text by construction, instead of drifting independently.
 
 The result is measured, not assumed: hallucinations flagged by the LLM
 judge dropped from 10 of 18 scenarios to 2 of 18, across two real
