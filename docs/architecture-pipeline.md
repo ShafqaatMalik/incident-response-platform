@@ -3,8 +3,8 @@
 An incident moves through a fixed state machine, not free-form agent chat:
 each of the four AI agents owns exactly one transition, a non-AI Validator
 checks the proposed action before anything reaches a human, and a human
-always makes the final approve/reject call — nothing risky ever executes
-without that explicit decision. Any AI stage can escalate straight to a
+always makes the final approve/reject call. The workflow ends at that
+decision: carrying out an approved action is not built. Any AI stage can escalate straight to a
 human instead of guessing; once a human is asked, the outcome is always a
 decision, never an escalation.
 
@@ -18,7 +18,7 @@ flowchart TD
     VALIDATOR{{"Validator<br/>code rule check, no LLM call"}}
     ESCALATED[[ESCALATED]]
 
-    subgraph HUMAN["HUMAN DECISION — nothing risky executes without this"]
+    subgraph HUMAN["HUMAN DECISION — every proposed action stops here"]
         AWAITING_APPROVAL([AWAITING_APPROVAL])
         APPROVED[[APPROVED]]
         REJECTED[[REJECTED]]
